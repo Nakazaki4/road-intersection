@@ -81,6 +81,24 @@ impl Car {
             Route::Right => Color::RGB(255, 165, 0),      // Orange
         }
     }
+
+    fn turn_left(&mut self) {
+        let can_turn = match self.origin {
+            Direction::West => self.x >= 467,
+            Direction::North => self.y >= 467,
+            Direction::East => self.x <= 432,
+            Direction::South => self.y <= 432,
+        };
+    }
+    fn turn_right(&mut self) {
+        match self.origin {
+            Direction::West => self.x >= 432,
+            Direction::North => self.y >= 432,
+            Direction::East => self.x <= 467,
+            Direction::South => self.y <= 467,
+        };
+    }
+    fn go_straight(&mut self) {}
 }
 
 struct TrafficLight {
@@ -173,13 +191,42 @@ impl IntersectionState {
         }
     }
 
-    fn spawn_car(&mut self, direction: Direction) {
+    pub fn spawn_car(&mut self, direction: Direction) {
         let is_clear =
             self.cars
                 .iter()
                 .filter(|c| c.origin == direction)
                 .all(|c| match direction {
                     Direction::West => c.x > (CAR_WIDTH + SAFETY_GAP),
+                    Direction::North => c.y > (CAR_HEIGHT + SAFETY_GAP),
+                    Direction::East => c.x > WINDOW_WIDTH - (CAR_WIDTH + SAFETY_GAP),
+                    Direction::South => c.y > WINDOW_HEIGHT - (CAR_HEIGHT + SAFETY_GAP),
                 });
+
+        if !is_clear {
+            return;
+        }
+
+        let new_car = Car::new(direction);
+        self.cars.push(new_car);
+    }
+
+    pub fn update_cars(&mut self) {
+        // delete the cars that went out of the window
+        self.cars.retain(|c| match c.origin {
+            Direction::West => c.x <= WINDOW_WIDTH,
+            Direction::North => c.y <= WINDOW_HEIGHT,
+            Direction::East => c.x >= -WINDOW_WIDTH,
+            Direction::South => c.y >= -WINDOW_HEIGHT,
+        });
+
+        for c in self.cars.iter_mut() {
+            if self.lights.
+            match c.route {
+                Route::Left => c.turn_left(),
+                Route::Right => c.turn_right(),
+                Route::Straight => c.go_straight(),
+            };
+        }
     }
 }
