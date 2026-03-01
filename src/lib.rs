@@ -145,6 +145,10 @@ impl IntersectionState {
         if queue_volume >= capacity && !self.time_extended {
             self.lights[active_light_idx].green_duration += Duration::from_secs(2);
             self.time_extended = true;
+            println!(
+                "EXTEND{:?} {} {}",
+                self.lights[active_light_idx].green_duration, queue_volume, capacity
+            );
         }
 
         let elapsed = self.lights[active_light_idx].timer.elapsed();
@@ -168,7 +172,8 @@ impl IntersectionState {
 
             self.lights[new_idx].timer = Instant::now();
             self.lights[new_idx].state = LightState::Green;
-            self.lights[new_idx].green_duration = Duration::from_secs(5);
+            self.lights[active_light_idx].green_duration = Duration::from_secs(5);
+            println!("RESET {:?}", self.lights[active_light_idx].green_duration);
 
             self.time_extended = false;
         }
@@ -182,8 +187,8 @@ impl IntersectionState {
                 .all(|c| match direction {
                     Direction::West => c.x > (CAR_WIDTH + SAFETY_GAP),
                     Direction::North => c.y > (CAR_HEIGHT + SAFETY_GAP),
-                    Direction::East => c.x < (WINDOW_WIDTH - CAR_WIDTH - SAFETY_GAP),
-                    Direction::South => c.y < (WINDOW_HEIGHT - CAR_HEIGHT - SAFETY_GAP),
+                    Direction::East => c.x + CAR_WIDTH< (WINDOW_WIDTH - CAR_WIDTH - SAFETY_GAP),
+                    Direction::South => c.y + CAR_HEIGHT< (WINDOW_HEIGHT - CAR_HEIGHT - SAFETY_GAP),
                 });
 
         if is_clear {
@@ -192,12 +197,23 @@ impl IntersectionState {
     }
 
     pub fn update_cars(&mut self) {
-        let positions: Vec<(i32, i32, Direction, bool, Route)> = 
-            self.cars.iter().map(|c| (c.x, c.y, c.origin, c.has_turned, match c.route {
-                Route::Straight => Route::Straight,
-                Route::Left => Route::Left,
-                Route::Right => Route::Right,
-            })).collect();
+        let positions: Vec<(i32, i32, Direction, bool, Route)> = self
+            .cars
+            .iter()
+            .map(|c| {
+                (
+                    c.x,
+                    c.y,
+                    c.origin,
+                    c.has_turned,
+                    match c.route {
+                        Route::Straight => Route::Straight,
+                        Route::Left => Route::Left,
+                        Route::Right => Route::Right,
+                    },
+                )
+            })
+            .collect();
 
         for (i, car) in self.cars.iter_mut().enumerate() {
             let mut can_move = true;
@@ -206,11 +222,18 @@ impl IntersectionState {
                 Direction::North => 1,
                 Direction::East => 2,
                 Direction::South => 3,
-            }].state;
+            }]
+            .state;
 
             let (at_line, stop_pos) = match car.origin {
-                Direction::West => (car.x + CAR_SPEED > STOP_LINES.0 - CAR_WIDTH, STOP_LINES.0 - CAR_WIDTH),
-                Direction::North => (car.y + CAR_SPEED > STOP_LINES.1 - CAR_HEIGHT, STOP_LINES.1 - CAR_HEIGHT),
+                Direction::West => (
+                    car.x + CAR_SPEED > STOP_LINES.0 - CAR_WIDTH,
+                    STOP_LINES.0 - CAR_WIDTH,
+                ),
+                Direction::North => (
+                    car.y + CAR_SPEED > STOP_LINES.1 - CAR_HEIGHT,
+                    STOP_LINES.1 - CAR_HEIGHT,
+                ),
                 Direction::East => (car.x - CAR_SPEED < STOP_LINES.2, STOP_LINES.2),
                 Direction::South => (car.y - CAR_SPEED < STOP_LINES.3, STOP_LINES.3),
             };
@@ -229,14 +252,24 @@ impl IntersectionState {
                 if at_line && !already_past {
                     can_move = false;
                     // Snap to the line so they look perfectly aligned
-                    car.x = if car.origin == Direction::West || car.origin == Direction::East { stop_pos } else { car.x };
-                    car.y = if car.origin == Direction::North || car.origin == Direction::South { stop_pos } else { car.y };
+                    car.x = if car.origin == Direction::West || car.origin == Direction::East {
+                        stop_pos
+                    } else {
+                        car.x
+                    };
+                    car.y = if car.origin == Direction::North || car.origin == Direction::South {
+                        stop_pos
+                    } else {
+                        car.y
+                    };
                 }
             }
 
             if can_move {
                 for (j, other) in positions.iter().enumerate() {
-                    if i == j { continue; }
+                    if i == j {
+                        continue;
+                    }
 
                     if car.origin == other.2 {
                         let distance = if !car.has_turned {
@@ -247,18 +280,26 @@ impl IntersectionState {
                                     Direction::North => other.1 - car.y,
                                     Direction::South => car.y - other.1,
                                 }
-                            } else { 1000 }
+                            } else {
+                                1000
+                            }
                         } else {
                             // Car HAS turned: Check the NEW axis (Y if it was X, or X if it was Y)
                             if other.3 && car.route == other.4 {
                                 match (car.origin, &car.route) {
-                                    (Direction::West, Route::Right) | (Direction::East, Route::Left) => other.1 - car.y,
-                                    (Direction::West, Route::Left) | (Direction::East, Route::Right) => car.y - other.1,
-                                    (Direction::North, Route::Right) | (Direction::South, Route::Left) => car.x - other.0,
-                                    (Direction::North, Route::Left) | (Direction::South, Route::Right) => other.0 - car.x,
+                                    (Direction::West, Route::Right)
+                                    | (Direction::East, Route::Left) => other.1 - car.y,
+                                    (Direction::West, Route::Left)
+                                    | (Direction::East, Route::Right) => car.y - other.1,
+                                    (Direction::North, Route::Right)
+                                    | (Direction::South, Route::Left) => car.x - other.0,
+                                    (Direction::North, Route::Left)
+                                    | (Direction::South, Route::Right) => other.0 - car.x,
                                     _ => 1000,
                                 }
-                            } else { 1000 }
+                            } else {
+                                1000
+                            }
                         };
 
                         if distance > 0 && distance < CAR_WIDTH + SAFETY_GAP {
@@ -276,14 +317,16 @@ impl IntersectionState {
                         (Direction::East, Route::Right) => car.x <= 450,
                         (Direction::North, Route::Right) => car.y >= 415,
                         (Direction::South, Route::Right) => car.y <= 450,
-                        
+
                         (Direction::West, Route::Left) => car.x >= 450,
                         (Direction::East, Route::Left) => car.x <= 415,
                         (Direction::North, Route::Left) => car.y >= 450,
                         (Direction::South, Route::Left) => car.y <= 415,
                         _ => false,
                     };
-                    if should_turn { car.has_turned = true; }
+                    if should_turn {
+                        car.has_turned = true;
+                    }
                 }
 
                 match (car.origin, car.has_turned, &car.route) {
@@ -306,11 +349,8 @@ impl IntersectionState {
             }
         }
 
-        self.cars.retain(|c| match c.origin {
-            Direction::West => c.x <= WINDOW_WIDTH,
-            Direction::North => c.y <= WINDOW_HEIGHT,
-            Direction::East => c.x >= -WINDOW_WIDTH,
-            Direction::South => c.y >= -WINDOW_HEIGHT,
+        self.cars.retain(|c| {
+            c.x > -50 && c.x < WINDOW_WIDTH + 50 && c.y > -50 && c.y < WINDOW_HEIGHT + 50
         });
     }
 }
